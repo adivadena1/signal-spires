@@ -2,7 +2,7 @@
 import { BOARD, BUTTONS, VIEW } from './render.js';
 import { COLS, ROWS } from './data.js';
 import { heroes, enemies, selected, unitAt, moveRange, pathTo, dist, lineBlocked,
-  attack, tuneTower, useAbility, endPlayerTurn, chooseUpgrade, planIntents, log } from './engine.js';
+  attack, tuneTower, useAbility, endPlayerTurn, chooseUpgrade, planIntents, log, towerPulse, undoMove } from './engine.js';
 import { sounds } from './audio.js';
 
 export function makeInput(canvas, game) {
@@ -42,6 +42,9 @@ export function makeInput(canvas, game) {
       ui.abilityMode = false;
     }
     if (unit && unit.side === 'hero') { s.selectedId = unit.id; sounds.move(); return; }
+    if (tower && tower.owner === 'hero' && tower.charge >= 2 && !s.pulseUsed) {
+      if (towerPulse(s) !== null) { s.shake = 0.7; sounds.ability(); afterAction(); return; }
+    }
     if (!sel || sel.acted) return;
     if (tower && tower.owner !== 'hero' && dist(sel, tower) === 1) {
       tuneTower(s, sel, tower); sounds.tune(); afterAction(); return;
@@ -54,6 +57,7 @@ export function makeInput(canvas, game) {
       const cell = range.get(tile.x + ',' + tile.y);
       if (cell && !(tile.x === sel.x && tile.y === sel.y)) {
         game.animateMove(sel, pathTo(range, tile.x, tile.y));
+        s.lastMove = { id: sel.id, x: sel.x, y: sel.y };
         sel.x = tile.x; sel.y = tile.y; sel.moved = true;
         sounds.move(); planIntents(s); game.save();
       }
@@ -114,6 +118,8 @@ export function makeInput(canvas, game) {
     }
     if (s.phase !== 'player') return;
     if (k === 'e') endTurn();
+    else if (k === 'p') { if (towerPulse(s) !== null) { s.shake = 0.7; sounds.ability(); afterAction(); } }
+    else if (k === 'u') { if (undoMove(s)) { sounds.move(); game.save(); } }
     else if (k === 'tab') {
       ev.preventDefault();
       const ready = heroes(s).filter((h) => !h.acted);

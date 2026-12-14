@@ -26,6 +26,7 @@ export function startMap(campaign) {
     tiles: map.rows.map((r) => r.split('')),
     towers: [], units: [], log: [], selectedId: null, hover: null, cursor: { x: 1, y: 3 },
     floaters: [], beams: [], shake: 0, message: map.brief, draft: null,
+    pulseUsed: false, reinforced: false, lastMove: null,
     stats: campaign.stats || (campaign.stats = { dealt: 0, taken: 0, tuned: 0 }), // cumulative across the campaign
   };
   map.rows.forEach((row, y) => row.split('').forEach((t, x) => {
@@ -128,10 +129,20 @@ export function damagePreview(s, attacker, defender) {
   if (defender.marked) parts.push({ label: 'Painted target', value: 2 });
   if (s.tiles[defender.y][defender.x] === 's') parts.push({ label: 'Scrub cover', value: -1 });
   const total = Math.max(1, parts.reduce((n, p) => n + p.value, 0));
-  const counter = defender.hp > total && dist(attacker, defender) <= defender.range &&
+  // Melee knockback: Relay/Bulwark shove the defender one tile; a blocked shove crashes for +2.
+  let knock = null;
+  if (attacker.side === 'hero' && attacker.range === 1 && dist(attacker, defender) === 1) {
+    const dx = Math.sign(defender.x - attacker.x), dy = Math.sign(defender.y - attacker.y);
+    const tx = defender.x + dx, ty = defender.y + dy;
+    const blocked = !inBounds(tx, ty) || !TERRAIN[s.tiles[ty][tx]].passable || !!unitAt(s, tx, ty);
+    knock = { x: tx, y: ty, blocked, crash: blocked ? 2 : 0 };
+    if (blocked) parts.push({ label: 'Crash into obstacle', value: 2 });
+  }
+  const grand = total + (knock ? knock.crash : 0);
+  const counter = defender.hp > grand && dist(attacker, defender) <= defender.range &&
     !lineBlocked(s, defender, attacker)
     ? Math.max(1, Math.floor(defender.dmg / 2)) : 0;
-  return { parts, total, counter, kills: total >= defender.hp + defender.shield };
+  return { parts, total: grand, counter, knock, kills: grand >= defender.hp + defender.shield };
 }
 
 export function applyDamage(s, attacker, defender, amount) {
@@ -156,7 +167,14 @@ export function attack(s, attacker, defender) {
   s.beams.push({ x1: attacker.x, y1: attacker.y, x2: defender.x, y2: defender.y, color: attacker.color, life: 0.35 });
   applyDamage(s, attacker, defender, preview.total);
   log(s, attacker.name + ' hits ' + defender.name + ' for ' + preview.total + '.');
-  if (preview.counter > 0 && defender.hp > 0) {
+  if (preview.knock && defender.hp > 0 && !preview.knock.blocked) {
+    defender.x = preview.knock.x; defender.y = preview.knock.y;
+    s.floaters.push({ x: defender.x, y: defender.y, text: 'SHOVED', color: '#ffd166', life: 1.2 });
+    log(s, attacker.name + ' shoves ' + defender.name + ' back a tile.');
+  } else if (preview.knock && preview.knock.blocked && defender.hp > 0) {
+    log(s, defender.name + ' crashes into the obstacle (+2).');
+  }
+  if (preview.counter > 0 && defender.hp > 0 && dist(attacker, defender) <= defender.range) {
     applyDamage(s, defender, attacker, preview.counter);
     log(s, defender.name + ' counters for ' + preview.counter + '.');
   }
@@ -186,6 +204,53 @@ export function useAbility(s, hero, target) {
     log(s, 'Aegis Field: nearby crew +4 shield.');
   }
   planIntents(s);
+}
+
+// Tower Pulse: a tuned tower with charge >= 2 can discharge once per turn,
+// dealing 3 to every enemy within 2 tiles; charge falls back to 1.
+export function pulseReady(s) {
+  return s.towers.filter((t) => t.owner === 'hero' && t.charge >= 2)
+    .sort((a, b) => b.charge - a.charge)[0] || null;
+}
+export function towerPulse(s) {
+  const t = pulseReady(s);
+  if (!t || s.pulseUsed || s.phase !== 'player') return null;
+  s.pulseUsed = true; t.charge = 1;
+  const hit = enemies(s).filter((e) => dist(e, t) <= 2);
+  for (const e of hit) {
+    s.beams.push({ x1: t.x, y1: t.y, x2: e.x, y2: e.y, color: '#7bf1a8', life: 0.45 });
+    applyDamage(s, null, e, 3);
+  }
+  s.floaters.push({ x: t.x, y: t.y, text: 'PULSE!', color: '#7bf1a8', life: 1.5 });
+  s.stats.dealt += 3 * hit.length;
+  log(s, 'Tower pulse hits ' + hit.length + ' enemies for 3.');
+  planIntents(s); checkEnd(s);
+  return hit.length;
+}
+
+// Undo the last move, only before that crew member acts.
+export function undoMove(s) {
+  const m = s.lastMove;
+  if (!m || s.phase !== 'player') return false;
+  const u = s.units.find((v) => v.id === m.id);
+  if (!u || u.acted || unitAt(s, m.x, m.y)) return false;
+  u.x = m.x; u.y = m.y; u.moved = false; s.lastMove = null; s.selectedId = u.id;
+  log(s, u.name + ' steps back (move undone).');
+  planIntents(s);
+  return true;
+}
+
+export const REINFORCE_TURN = 7;
+function spawnReinforcements(s) {
+  let spawned = 0;
+  for (const [x, y] of [[10, 0], [10, 6], [9, 0], [9, 6], [10, 3]]) {
+    if (spawned >= 2) break;
+    if (!TERRAIN[s.tiles[y][x]].passable || unitAt(s, x, y)) continue;
+    s.units.push(makeUnit('hound', ENEMIES.hound, x, y, 'enemy'));
+    spawned++;
+  }
+  if (spawned) log(s, 'Reinforcements! ' + spawned + ' Hounds arrive from the east.');
+  return spawned;
 }
 
 // Enemy intent, recomputed whenever the board changes: what each enemy will do next,
@@ -251,6 +316,8 @@ export function endPlayerTurn(s) {
   events.forEach((t) => log(s, t));
   if (s.phase === 'enemy') {
     s.turn++;
+    s.pulseUsed = false; s.lastMove = null;
+    if (s.turn === REINFORCE_TURN && !s.reinforced) { s.reinforced = true; spawnReinforcements(s); }
     for (const t of s.towers) if (t.owner === 'hero') t.charge = Math.min(3, t.charge + 1);
     for (const h of heroes(s)) {
       h.moved = false; h.acted = false; h.bonusMove = 0;

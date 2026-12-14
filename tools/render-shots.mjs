@@ -3,7 +3,7 @@
 // report any console errors on a plain load.
 //
 // Prerequisites: the game served locally (node serve.ts 8931) and a
-// SOCKS shim on $HOME/temporary/proxy-aurora.sock mapping *.local to
+// SOCKS shim on $HOME/temporary/proxy-signal.sock mapping *.local to
 // 127.0.0.1, so the sandboxed browser can reach the local server.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ mkdirSync(join(repo, 'screenshots'), { recursive: true });
 const chrome = spawn(
   '/opt/hatch/bin/hatch-chromium-sandbox',
   [
-    `--hatch-sandbox-proxy=socks5:${join(HOME, 'temporary/proxy-aurora.sock')}`,
+    `--hatch-sandbox-proxy=socks5:${join(HOME, 'temporary/proxy-signal.sock')}`,
     `--user-data-dir=${profile}`,
     '--headless=new',
     '--disable-gpu',

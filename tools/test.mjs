@@ -1,7 +1,7 @@
 // Signal Spires engine tests: movement, damage maths, intent, AI turn, win/draft flow.
 import assert from 'node:assert';
 import { newCampaign, startMap, moveRange, damagePreview, attack, tuneTower,
-  endPlayerTurn, planIntents, chooseUpgrade, heroes, enemies } from '../game/src/engine.js';
+  endPlayerTurn, planIntents, chooseUpgrade, heroes, enemies, towerPulse, undoMove } from '../game/src/engine.js';
 import { MAPS } from '../game/src/data.js';
 
 let passed = 0;
@@ -43,7 +43,7 @@ ok('damage preview stacks high ground, signal link, mark and cover', () => {
 ok('attack applies damage, counter, and kill', () => {
   const s = startMap(newCampaign());
   const relay = heroes(s)[0], hound = enemies(s)[0];
-  relay.x = 5; relay.y = 3; hound.x = 6; hound.y = 3; hound.hp = 5;
+  relay.x = 5; relay.y = 1; hound.x = 6; hound.y = 1; hound.hp = 5;
   const hpBefore = relay.hp;
   attack(s, relay, hound);
   assert.equal(hound.hp, 0);
@@ -103,4 +103,48 @@ ok('campaign stats accumulate across maps, never reset per map', () => {
   assert.equal(next.campaign.stats, next.stats);
 });
 
-console.log(passed + '/9 tests passed');
+
+ok('melee knockback shoves, blocked shove crashes +2 in preview', () => {
+  const s = startMap(newCampaign());
+  const relay = heroes(s)[0], hound = enemies(s)[0];
+  relay.x = 5; relay.y = 1; hound.x = 6; hound.y = 1; hound.hp = 8;
+  const p = damagePreview(s, relay, hound);
+  assert.ok(p.knock && !p.knock.blocked && p.knock.x === 7);
+  attack(s, relay, hound);
+  assert.equal(hound.x, 7); // shoved out of counter range
+  assert.equal(relay.hp, relay.maxHp);
+  const s2 = startMap(newCampaign());
+  const r2 = heroes(s2)[0], h2 = enemies(s2)[0];
+  r2.x = 9; r2.y = 3; h2.x = 10; h2.y = 3; // shove target off-board
+  const p2 = damagePreview(s2, r2, h2);
+  assert.ok(p2.knock.blocked && p2.total === r2.dmg + 2);
+});
+
+ok('tower pulse hits radius 2 once per turn and spends charge', () => {
+  const s = startMap(newCampaign());
+  s.towers[0].owner = 'hero'; s.towers[0].charge = 3;
+  const hound = enemies(s)[0];
+  hound.x = s.towers[0].x + 1; hound.y = s.towers[0].y;
+  const hp = hound.hp;
+  assert.equal(towerPulse(s), 1);
+  assert.equal(hound.hp, hp - 3);
+  assert.equal(s.towers[0].charge, 1);
+  assert.equal(towerPulse(s), null); // once per turn / charge spent
+});
+
+ok('reinforcements arrive on turn 7 and undo move restores position', () => {
+  const s = startMap(newCampaign());
+  const relay = heroes(s)[0];
+  s.lastMove = { id: relay.id, x: relay.x, y: relay.y };
+  relay.x += 2; relay.moved = true;
+  assert.ok(undoMove(s));
+  assert.equal(relay.moved, false);
+  s.turn = 6;
+  const before = enemies(s).length;
+  endPlayerTurn(s);
+  assert.equal(s.turn, 7);
+  assert.ok(enemies(s).length > before);
+  assert.ok(s.reinforced);
+});
+
+console.log(passed + '/12 tests passed');

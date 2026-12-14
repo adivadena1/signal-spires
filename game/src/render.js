@@ -1,6 +1,6 @@
 // Signal Spires — canvas rendering: board, silhouettes, overlays, intent lines, panels.
 import { COLS, ROWS, TURN_LIMIT } from './data.js';
-import { heroes, enemies, selected, moveRange, damagePreview, signalLinked, dist, key } from './engine.js';
+import { heroes, enemies, selected, moveRange, damagePreview, signalLinked, dist, key, pulseReady, REINFORCE_TURN } from './engine.js';
 
 export const VIEW = { w: 1280, h: 720 };
 export const BOARD = { x: 24, y: 104, tile: 72 };
@@ -54,25 +54,26 @@ function drawStars(ctx) {
 
 function drawHeader(ctx, s) {
   text(ctx, 'SIGNAL SPIRES', 24, 30, 30, '#ffffff', 'left', '800');
-  text(ctx, '5 maps · 4 crew · 3 upgrades — tune every tower or rout the enemy', 24, 58, 15, DIM);
+  text(ctx, '5 maps · 4 crew · 3 upgrades — shove, pulse and tune every tower', 24, 58, 15, DIM);
   text(ctx, s.map.name, 1256, 26, 19, '#ffd166', 'right', '800');
   const tuned = s.towers.filter((t) => t.owner === 'hero').length;
   text(ctx, 'Turn ' + Math.min(s.turn, TURN_LIMIT) + '/' + TURN_LIMIT +
     '   Towers ' + tuned + '/' + s.towers.length +
-    '   Enemies ' + enemies(s).length, 1256, 54, 16, INK, 'right');
+    '   Enemies ' + enemies(s).length +
+    (s.reinforced ? '' : '   ⚠ Reinforcements turn ' + REINFORCE_TURN), 1256, 54, 16, INK, 'right');
   // Turn order strip: crew first, then enemies, dimmed when spent.
   let x = 24;
   text(ctx, 'TURN ORDER', x, 86, 12, DIM, 'left', '800'); x += 96;
   for (const u of [...heroes(s), ...enemies(s)]) {
     const active = s.phase === 'player' && u.side === 'hero' && !u.acted;
     ctx.globalAlpha = u.side === 'hero' && u.acted ? 0.35 : 1;
-    rr(ctx, x, 72, 104, 28, 7);
+    rr(ctx, x, 72, 100, 28, 7);
     ctx.fillStyle = active ? 'rgba(255,209,102,0.25)' : 'rgba(255,255,255,0.07)'; ctx.fill();
     ctx.strokeStyle = u.color; ctx.lineWidth = active ? 2.5 : 1.2; ctx.stroke();
     ctx.fillStyle = u.color; ctx.beginPath(); ctx.arc(x + 14, 86, 7, 0, 7); ctx.fill();
-    text(ctx, u.name.split(' ').pop() + ' ' + u.hp, x + 26, 86, 13, INK);
+    text(ctx, u.name.split(' ').pop() + ' ' + u.hp, x + 24, 86, 12.5, INK);
     ctx.globalAlpha = 1;
-    x += 110;
+    x += 104;
     if (x > 1180) break;
   }
 }
@@ -118,7 +119,7 @@ function drawBoard(ctx, s, ui) {
     }
   }
   drawIntents(ctx, s);
-  for (const t of s.towers) drawTower(ctx, t);
+  for (const t of s.towers) drawTower(ctx, s, t);
   for (const u of s.units) if (u.hp > 0) drawUnit(ctx, s, u, sel);
   // Hover / keyboard cursor.
   const cur = ui.hover || s.cursor;
@@ -179,7 +180,7 @@ function drawTile(ctx, s, x, y) {
   }
 }
 
-function drawTower(ctx, t) {
+function drawTower(ctx, s, t) {
   const c = tileCenter(t.x, t.y);
   const owned = t.owner === 'hero';
   ctx.strokeStyle = owned ? '#7bf1a8' : '#8d99ae'; ctx.lineWidth = 4;
@@ -192,6 +193,13 @@ function drawTower(ctx, t) {
     for (const r of [13, 21]) { ctx.beginPath(); ctx.arc(c.x, c.y - 27, r, -2.4, -0.7); ctx.stroke(); ctx.beginPath(); ctx.arc(c.x, c.y - 27, r, 0.7, 2.4); ctx.stroke(); }
   }
   text(ctx, owned ? 'TOWER ' + '▮'.repeat(t.charge) : 'TOWER ○', c.x, c.y + 34, 12, owned ? '#7bf1a8' : '#ced4da', 'center', '800');
+  if (owned && t.charge >= 2 && !s.pulseUsed) {
+    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3; ctx.setLineDash([7, 5]);
+    ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    rr(ctx, c.x - 52, c.y - 58, 104, 20, 6); ctx.fillStyle = '#7f4f24'; ctx.fill();
+    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.5; ctx.stroke();
+    text(ctx, '⚡ PULSE READY (P)', c.x, c.y - 47, 12, '#ffe066', 'center', '800');
+  }
 }
 
 function drawUnit(ctx, s, u, sel) {
@@ -224,9 +232,10 @@ function drawUnit(ctx, s, u, sel) {
   ctx.fillRect(c.x - w / 2 + 1, c.y + 29, (w - 2) * frac, 5);
   ctx.font = '800 12.5px system-ui, sans-serif';
   const nameW = ctx.measureText(u.name).width + 12;
-  rr(ctx, c.x - nameW / 2, c.y - 52, nameW, 17, 5);
+  const labelY = u.y === 0 ? c.y + 46 : c.y - 52;
+  rr(ctx, c.x - nameW / 2, labelY, nameW, 17, 5);
   ctx.fillStyle = 'rgba(5,8,20,0.72)'; ctx.fill();
-  text(ctx, u.name, c.x, c.y - 43, 12.5, '#ffffff', 'center', '800');
+  text(ctx, u.name, c.x, labelY + 9, 12.5, '#ffffff', 'center', '800');
   const badges = [];
   if (u.shield > 0) badges.push('SHIELD ' + u.shield);
   if (u.marked) badges.push('MARKED');
@@ -265,7 +274,7 @@ function drawPanel(ctx, s, ui) {
     text(ctx, sel.name + ' · ' + sel.role, PANEL.x + 62, y, 23, '#ffffff', 'left', '800');
     text(ctx, 'HP ' + sel.hp + '/' + sel.maxHp + (sel.shield ? '  shield ' + sel.shield : '') +
       '   Move ' + (sel.move + sel.bonusMove) + '   Range ' + sel.range + '   Damage ' + sel.dmg,
-      PANEL.x + 62, y + 28, 16, DIM);
+      PANEL.x + 62, y + 28, 15, DIM);
     y += 66;
     const status = sel.acted ? 'Spent — pick another crew member (Tab).'
       : sel.moved ? 'Moved. Attack, tune a tower, use ability, or wait.'
@@ -278,7 +287,7 @@ function drawPanel(ctx, s, ui) {
   const hoverUnit = ui.hover ? s.units.find((u) => u.hp > 0 && u.x === ui.hover.x && u.y === ui.hover.y) : null;
   if (sel && hoverUnit && hoverUnit.side === 'enemy' && dist(sel, hoverUnit) <= sel.range && !sel.acted) {
     const p = damagePreview(s, sel, hoverUnit);
-    rr(ctx, PANEL.x + 16, y - 16, PANEL.w - 32, 74 + p.parts.length * 21, 10);
+    rr(ctx, PANEL.x + 16, y - 16, PANEL.w - 32, 96 + p.parts.length * 21, 10);
     ctx.fillStyle = 'rgba(255,89,100,0.14)'; ctx.fill();
     ctx.strokeStyle = '#ff5964'; ctx.stroke();
     text(ctx, 'DAMAGE PREVIEW — ' + sel.name + ' → ' + hoverUnit.name, PANEL.x + 30, y + 4, 16, '#ffffff', 'left', '800');
@@ -290,7 +299,8 @@ function drawPanel(ctx, s, ui) {
     }
     text(ctx, '= ' + p.total + ' damage' + (p.kills ? ' — KILL' : ' · ' + hoverUnit.name + ' left on ' + Math.max(0, hoverUnit.hp + hoverUnit.shield - p.total) + ' HP') +
       (p.counter ? ' · counter ' + p.counter : ' · no counter'), PANEL.x + 30, py + 4, 16.5, '#ffe066', 'left', '800');
-    y += 86 + p.parts.length * 21;
+    if (p.knock && !p.kills) text(ctx, p.knock.blocked ? '↪ crash: no room to shove (+2 included)' : '↪ shoves ' + hoverUnit.name + ' back 1 tile — may dodge counter', PANEL.x + 30, py + 26, 14.5, '#ffd166', 'left', '800');
+    y += 108 + p.parts.length * 21;
   } else {
     text(ctx, 'ENEMY INTENT — next enemy turn', PANEL.x + 20, y, 15, '#ff8fa3', 'left', '800'); y += 26;
     for (const e of enemies(s).slice(0, 7)) {
@@ -311,7 +321,7 @@ function drawPanel(ctx, s, ui) {
     ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.stroke();
     text(ctx, name === 'ability' && sel ? sel.ability.toUpperCase() : b.label, b.x + b.w / 2, b.y + b.h / 2, 16, disabled ? DIM : '#ffffff', 'center', '800');
   }
-  text(ctx, 'Click move/attack · Tab next crew · E end turn · H help', PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h - 18, 13.5, DIM, 'center');
+  text(ctx, 'Click move/attack · P pulse · U undo · E end turn · H help', PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h - 18, 13.5, DIM, 'center');
 }
 
 function drawBottom(ctx, s) {
@@ -376,6 +386,9 @@ function drawHelp(ctx) {
     'A tuned tower links crew within 3 tiles: +1 damage, shown as a green dashed line.',
     'Interference (~) is impassable and cuts the signal link.',
     'Hover an enemy in range to preview exact damage and the counterattack.',
+    'Relay & Bulwark melee shoves enemies 1 tile; blocked shove crashes for +2.',
+    'Tuned tower charge 2+ : press P (or click it) to PULSE — 3 damage, radius 2, once/turn.',
+    'Reinforcements arrive turn 7 from the east — the header counts them down. U undoes a move.',
     'Clear a map, draft 1 of 3 upgrades, keep them for the rest of the 5-map campaign.',
     'Keys: 1-4 select crew · arrows/WASD cursor · Enter confirm · Esc cancel · H help · R restart.',
   ];

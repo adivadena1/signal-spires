@@ -24,12 +24,18 @@ make.fun **Best Turn-Based Tactics Game** bounty.
   painted target − scrub cover, plus the counterattack, before you commit.
 - A tuned tower **links** crew within 3 tiles for +1 damage (green dashed lines);
   Siphons drain tower charge and can silence a tower again.
+- **Melee shoves**: Relay and Bulwark knock enemies back 1 tile — a blocked shove
+  **crashes for +2**, and a clean shove can dodge the counterattack. Previewed exactly.
+- **Tower Pulse**: a tuned tower at charge 2+ discharges for 3 damage to every enemy
+  within 2 tiles, once per turn (`P` or click the tower) — spend charge or save the link.
+- **Reinforcements land on turn 7** from the east, counted down in the header from
+  turn 1. `U` undoes a move before that crew member acts.
 
 ## Controls
 
 Mouse: click a crew member, blue tiles to move, red-ringed enemies to attack,
 adjacent towers to tune. Keyboard: `1–4` select crew, `Tab` next crew,
-arrows/WASD move the cursor, `Enter` confirm, `Space` ability, `E` end turn,
+arrows/WASD move the cursor, `Enter` confirm, `Space` ability, `P` tower pulse, `U` undo move, `E` end turn,
 `H` help, `Esc` cancel, `R` new campaign after the end screen.
 
 ## Run it

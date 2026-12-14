@@ -299,7 +299,7 @@ function drawPanel(ctx, s, ui) {
     }
     text(ctx, '= ' + p.total + ' damage' + (p.kills ? ' — KILL' : ' · ' + hoverUnit.name + ' left on ' + Math.max(0, hoverUnit.hp + hoverUnit.shield - p.total) + ' HP') +
       (p.counter ? ' · counter ' + p.counter : ' · no counter'), PANEL.x + 30, py + 4, 16.5, '#ffe066', 'left', '800');
-    if (p.knock && !p.kills) text(ctx, p.knock.blocked ? '↪ crash: no room to shove (+2 included)' : '↪ shoves ' + hoverUnit.name + ' back 1 tile — may dodge counter', PANEL.x + 30, py + 26, 14.5, '#ffd166', 'left', '800');
+    if (p.knock && !p.kills) text(ctx, p.knock.blocked ? '↪ crash: no room to shove (+2 included)' : p.counter ? '↪ shoves ' + hoverUnit.name + ' back 1 tile — still in counter range' : '↪ shoves ' + hoverUnit.name + ' back 1 tile — dodges counter', PANEL.x + 30, py + 26, 14.5, '#ffd166', 'left', '800');
     y += 108 + p.parts.length * 21;
   } else {
     text(ctx, 'ENEMY INTENT — next enemy turn', PANEL.x + 20, y, 15, '#ff8fa3', 'left', '800'); y += 26;

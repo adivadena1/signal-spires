@@ -139,8 +139,10 @@ export function damagePreview(s, attacker, defender) {
     if (blocked) parts.push({ label: 'Crash into obstacle', value: 2 });
   }
   const grand = total + (knock ? knock.crash : 0);
-  const counter = defender.hp > grand && dist(attacker, defender) <= defender.range &&
-    !lineBlocked(s, defender, attacker)
+  // Counter is exact post-shove: a clean shove out of defender range dodges it entirely.
+  const postShove = knock && !knock.blocked ? knock : defender;
+  const counter = defender.hp > grand && dist(attacker, postShove) <= defender.range &&
+    !lineBlocked(s, postShove, attacker)
     ? Math.max(1, Math.floor(defender.dmg / 2)) : 0;
   return { parts, total: grand, counter, knock, kills: grand >= defender.hp + defender.shield };
 }

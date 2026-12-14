@@ -110,6 +110,7 @@ ok('melee knockback shoves, blocked shove crashes +2 in preview', () => {
   relay.x = 5; relay.y = 1; hound.x = 6; hound.y = 1; hound.hp = 8;
   const p = damagePreview(s, relay, hound);
   assert.ok(p.knock && !p.knock.blocked && p.knock.x === 7);
+  assert.equal(p.counter, 0); // clean shove out of Hound range dodges counter, preview exact
   attack(s, relay, hound);
   assert.equal(hound.x, 7); // shoved out of counter range
   assert.equal(relay.hp, relay.maxHp);

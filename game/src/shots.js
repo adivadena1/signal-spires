@@ -12,7 +12,8 @@ export function stagedState(shot) {
   const campaign = newCampaign();
   if (shot === 'play') {
     const s = startMap(campaign);
-    s.towers[0].owner = 'hero'; s.towers[0].charge = 2; s.stats.tuned = 1;
+    s.towers[0].owner = 'hero'; s.towers[0].charge = 2;
+    Object.assign(s.stats, { dealt: 3, taken: 0, tuned: 1 }); // Jammer already landed one 3-damage shot on the Hound (8->5)
     place(s, 'relay', 3, 3); place(s, 'jammer', 2, 4); place(s, 'spotter', 1, 3); place(s, 'bulwark', 2, 2);
     place(s, 'hound', 4, 3, 5);
     const relay = s.units.find((u) => u.kind === 'relay');

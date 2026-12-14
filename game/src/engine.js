@@ -16,7 +16,7 @@ function makeUnit(kind, spec, x, y, side) {
 }
 
 export function newCampaign() {
-  return { mapIndex: 0, upgrades: [], wins: 0 };
+  return { mapIndex: 0, upgrades: [], wins: 0, stats: { dealt: 0, taken: 0, tuned: 0 } };
 }
 
 export function startMap(campaign) {
@@ -25,7 +25,8 @@ export function startMap(campaign) {
     campaign, map, turn: 1, phase: 'player', // player | enemy | won | lost | draft | campaignWon
     tiles: map.rows.map((r) => r.split('')),
     towers: [], units: [], log: [], selectedId: null, hover: null, cursor: { x: 1, y: 3 },
-    floaters: [], beams: [], shake: 0, message: map.brief, draft: null, stats: { dealt: 0, taken: 0, tuned: 0 },
+    floaters: [], beams: [], shake: 0, message: map.brief, draft: null,
+    stats: campaign.stats || (campaign.stats = { dealt: 0, taken: 0, tuned: 0 }), // cumulative across the campaign
   };
   map.rows.forEach((row, y) => row.split('').forEach((t, x) => {
     if (t === 'T') state.towers.push({ x, y, owner: null, charge: 0 });

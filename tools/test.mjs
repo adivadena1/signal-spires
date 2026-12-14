@@ -93,4 +93,14 @@ ok('jammed enemy skips its action', () => {
   assert.ok(!hound.jammed);
 });
 
-console.log(passed + '/8 tests passed');
+ok('campaign stats accumulate across maps, never reset per map', () => {
+  const s = startMap(newCampaign());
+  const [a, b] = heroes(s);
+  s.towers.forEach((t, i) => tuneTower(s, i ? b : a, t));
+  assert.equal(s.stats.tuned, 2);
+  const next = chooseUpgrade(s, s.draft[0]);
+  assert.equal(next.stats.tuned, 2);
+  assert.equal(next.campaign.stats, next.stats);
+});
+
+console.log(passed + '/9 tests passed');

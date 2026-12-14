@@ -12,7 +12,7 @@ export function stagedState(shot) {
   const campaign = newCampaign();
   if (shot === 'play') {
     const s = startMap(campaign);
-    s.towers[0].owner = 'hero'; s.towers[0].charge = 2;
+    s.towers[0].owner = 'hero'; s.towers[0].charge = 2; s.stats.tuned = 1;
     place(s, 'relay', 3, 3); place(s, 'jammer', 2, 4); place(s, 'spotter', 1, 3); place(s, 'bulwark', 2, 2);
     place(s, 'hound', 4, 3, 5);
     const relay = s.units.find((u) => u.kind === 'relay');
@@ -22,8 +22,12 @@ export function stagedState(shot) {
     return { state: s, hover: { x: 4, y: 3 } };
   }
   if (shot === 'upgrade') {
-    campaign.mapIndex = 1; campaign.wins = 1; campaign.upgrades = ['plating'];
+    campaign.mapIndex = 1; campaign.wins = 2; campaign.upgrades = ['plating'];
+    campaign.stats = { dealt: 64, taken: 18, tuned: 4 };
     const s = startMap(campaign);
+    s.turn = 7;
+    s.towers.forEach((t) => { t.owner = 'hero'; t.charge = 2; });
+    s.units.filter((u) => u.side === 'enemy').slice(0, 3).forEach((u) => { u.hp = 0; });
     s.phase = 'draft';
     s.draft = [
       { key: 'boots', name: 'Trail Boots', text: 'Every crew member +1 move' },
@@ -41,7 +45,7 @@ export function stagedState(shot) {
     place(s, 'relay', 4, 3); place(s, 'jammer', 6, 4); place(s, 'spotter', 5, 5); place(s, 'bulwark', 5, 3);
     s.units.filter((u) => u.side === 'enemy').forEach((u) => { u.hp = 0; });
     s.turn = 9; s.phase = 'campaignWon';
-    s.stats = { dealt: 148, taken: 41, tuned: 12 };
+    Object.assign(s.stats, { dealt: 148, taken: 41, tuned: 12 });
     s.message = 'Every spire sings. The valley hears you again.';
     return { state: s, hover: null };
   }
@@ -59,7 +63,7 @@ export function stagedState(shot) {
   const siphon = s.units.find((u) => u.kind === 'siphon'); siphon.jammed = true;
   const spotter = s.units.find((u) => u.kind === 'spotter');
   s.selectedId = spotter.id; s.cursor = { x: 9, y: 2 };
-  s.stats = { dealt: 37, taken: 14, tuned: 5 };
+  Object.assign(s.stats, { dealt: 92, taken: 26, tuned: 6 }); // maps 1-2 tuned 4, plus 2 of 3 here
   s.message = 'Spotter paints the Lancer: preview shows every bonus. Siphon is jammed — it skips its drain.';
   log(s, 'Jammer static-bursts the Siphon.');
   log(s, 'Relay tunes the west tower (2/3).');
